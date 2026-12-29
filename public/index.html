@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Life Insurance Ladder Planner — Venkata Lakshmi Kothapalli</title>
+<style>
+  body{font-family:system-ui,sans-serif;margin:0;background:#f7f5f2;color:#1a1515;line-height:1.55}
+  main{max-width:920px;margin:0 auto;padding:24px 16px 48px}
+  h1{font-size:1.9rem;line-height:1.15} .red{color:#b3121a}
+  fieldset{border:1px solid #d8cfc9;border-radius:10px;margin:16px 0;background:#fff}
+  label{display:block;margin:10px 0;font-weight:600}
+  input[type=number],select{display:block;margin-top:4px;padding:8px;width:220px;max-width:100%}
+  button{background:#b3121a;color:#fff;border:0;border-radius:8px;padding:12px 20px;font-size:1rem;cursor:pointer}
+  button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #121010;outline-offset:2px}
+  table{border-collapse:collapse;width:100%;background:#fff;margin:12px 0}
+  th,td{border:1px solid #e3d9d4;padding:8px;text-align:left}
+  .card{background:#fff;border:1px solid #e3d9d4;border-radius:10px;padding:16px;margin:16px 0}
+  .big{font-size:1.6rem;font-weight:800}
+</style>
+</head>
+<body>
+<main>
+  <h1>Life Insurance <span class="red">Ladder Planner</span></h1>
+  <p>Your coverage need is highest today and falls every year — the mortgage amortizes, income years run out, college gets paid. One big 30-year policy keeps charging you for cover you no longer need. Laddering stacks 10/20/30-year term policies that step down as each rung expires.</p>
+  <p><strong>Sample data only — not a quote and not insurance advice.</strong></p>
+
+  <form id="planner">
+    <fieldset>
+      <legend>About you</legend>
+      <label>Age <input type="number" id="age" value="35" min="18" max="75"></label>
+      <label>Annual income ($) <input type="number" id="income" value="120000" min="0" step="1000"></label>
+      <label>Income replacement (%) <input type="number" id="replacementPct" value="80" min="0" max="100"></label>
+      <label>Years of income to replace <input type="number" id="incomeYears" value="15" min="0" max="40"></label>
+      <label>Health tier
+        <select id="healthTier">
+          <option value="preferred" selected>Preferred</option>
+          <option value="standard">Standard</option>
+          <option value="tobacco">Tobacco</option>
+        </select>
+      </label>
+    </fieldset>
+    <fieldset>
+      <legend>What the cover must pay for</legend>
+      <label>Mortgage balance ($) <input type="number" id="mortgage" value="320000" min="0" step="1000"></label>
+      <label>Mortgage years remaining <input type="number" id="mortgageYears" value="25" min="0" max="40"></label>
+      <label>Mortgage rate (%) <input type="number" id="mortgageRate" value="6" min="0" max="25" step="0.1"></label>
+      <label>Other debts ($) <input type="number" id="debts" value="15000" min="0" step="1000"></label>
+      <label>College goal ($) <input type="number" id="college" value="120000" min="0" step="1000"></label>
+      <label>College starts in (years) <input type="number" id="collegeStart" value="12" min="0" max="30"></label>
+      <label>Final expenses ($) <input type="number" id="finalExpenses" value="25000" min="0" step="1000"></label>
+    </fieldset>
+    <fieldset>
+      <legend>Already covered</legend>
+      <label>Existing coverage ($) <input type="number" id="existing" value="50000" min="0" step="1000"></label>
+      <label>Liquid savings ($) <input type="number" id="savings" value="30000" min="0" step="1000"></label>
+    </fieldset>
+    <button type="submit">Build my ladder</button>
+  </form>
+
+  <section id="results" aria-live="polite"></section>
+  <p>Built by Venkata Lakshmi Kothapalli, Full Stack Developer (United States) — vlakshmik1106@gmail.com</p>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const money = (cents) => "$" + Math.round(cents / 100).toLocaleString("en-US");
+const cents = (id) => Math.round(Number($(id).value || 0) * 100);
+
+async function analyze(event) {
+  if (event) event.preventDefault();
+  const plan = {
+    age: Number($("age").value),
+    annualIncomeCents: cents("income"),
+    incomeReplacementPct: Number($("replacementPct").value),
+    incomeYears: Number($("incomeYears").value),
+    healthTier: $("healthTier").value,
+    mortgageBalanceCents: cents("mortgage"),
+    mortgageYearsRemaining: Number($("mortgageYears").value),
+    mortgageRatePct: Number($("mortgageRate").value),
+    otherDebtsCents: cents("debts"),
+    collegeGoalCents: cents("college"),
+    collegeStartYears: Number($("collegeStart").value),
+    finalExpensesCents: cents("finalExpenses"),
+    existingCoverageCents: cents("existing"),
+    liquidSavingsCents: cents("savings"),
+  };
+  const res = await fetch("/api/analyze", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(plan) });
+  const data = await res.json();
+  if (!res.ok) { $("results").innerHTML = '<p role="alert">Please check your inputs: ' + JSON.stringify(data.fields || data.error) + "</p>"; return; }
+  const a = data.analysis;
+  const rungRows = a.rungs.map((r) =>
+    "<tr><td>" + r.termYears + "-year term</td><td>" + money(r.amountCents) + "</td><td>" +
+    money(r.annualPremiumCents) + "/yr</td><td>age " + r.expiresAtAge + "</td></tr>").join("");
+  const timelineRows = a.timeline.map((t) =>
+    "<tr><td>Year " + t.years + " (age " + t.age + ")</td><td>" + money(t.needCents) + "</td><td>" +
+    money(t.ladderCoverCents) + "</td><td>" + money(t.singleCoverCents) + "</td></tr>").join("");
+  $("results").innerHTML =
+    '<div class="card"><p class="big">Score ' + a.score + "/100 — " + a.band + "</p>" +
+    "<p>Coverage need today: <strong>" + money(a.needToday.needCents) + "</strong>, falling to " +
+    money(a.needAt10Cents) + " at year 10 and " + money(a.needAt20Cents) + " at year 20.</p>" +
+    "<p>Ladder premium: <strong>" + money(a.ladderAnnualPremiumCents) + "/yr</strong> (" +
+    money(a.ladderMonthlyPremiumCents) + "/mo), " + money(a.ladderTotalPremiumsCents) +
+    " total over 30 years. One " + money(a.single.amountCents) + " 30-year policy: " +
+    money(a.single.annualPremiumCents) + "/yr, " + money(a.single.totalPremiumsCents) +
+    " total. <strong>Laddering saves " + money(a.savingsVsSingleCents) + " (" + a.savingsVsSinglePct + "%)</strong> in sample premiums.</p>" +
+    a.warnings.map((w) => "<p>⚠ " + w + "</p>").join("") +
+    "<ul>" + a.actions.map((x) => "<li>" + x + "</li>").join("") + "</ul></div>" +
+    "<h2>Your ladder</h2><table><thead><tr><th>Rung</th><th>Amount</th><th>Premium</th><th>Expires</th></tr></thead><tbody>" +
+    rungRows + "</tbody></table>" +
+    "<h2>Need vs cover over time</h2><table><thead><tr><th>When</th><th>Need</th><th>Ladder cover</th><th>Single-policy cover</th></tr></thead><tbody>" +
+    timelineRows + "</tbody></table>";
+}
+$("planner").addEventListener("submit", analyze);
+analyze();
+</script>
+</body>
+</html>
